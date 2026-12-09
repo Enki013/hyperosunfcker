@@ -34,8 +34,8 @@ object HyperOSStateEngine {
     /**
      * Writes a persist.sys.* property and confirms it with getprop.
      *
-     * The IMQSNative service call exits with 0 on HyperOS 3.1 even though it no longer
-     * writes the property, so the exit code alone cannot be trusted.
+     * Some HyperOS builds return success from IMQSNative without storing the property,
+     * so the exit code alone cannot be trusted.
      */
     private fun setPersistentProperty(key: String, value: String): Boolean {
         if (propertyMatches(readPersistentProperty(key), value)) {
@@ -65,7 +65,7 @@ object HyperOSStateEngine {
 
         HyperOSCommandUtils.recordFailure(
             "This HyperOS build did not accept $key=$value (still ${currentValue.ifBlank { "unset" }}). " +
-                "Xiaomi blocked writing these properties without root in HyperOS 3.1; they work on HyperOS 3.0 and earlier."
+                "The firmware may block this property write without root or may not support this property on this build."
         )
         return false
     }
@@ -230,7 +230,7 @@ object HyperOSStateEngine {
     }
 
     fun isStackedRecentsEnabled(): Boolean {
-        return readSetting("global", "task_stack_view_layout_style") == "2"
+        return readSetting("global", "task_stack_view_layout_style") in setOf("-1", "2")
     }
 
     fun setStackedRecentsEnabled(enabled: Boolean): Boolean {
@@ -243,11 +243,22 @@ object HyperOSStateEngine {
                 LogUtils.i(TAG, "Launcher $packageName $version")
             }
         }
+        // Community reports use -1 on HyperOS 4; HyperOS 3 launchers use 2.
+        // The launcher still decides whether it honors the stored value.
+        val layoutStyle = if (getHyperOSMajorVersion() >= 4) "-1" else "2"
         return if (enabled) {
-            putSetting("global", "task_stack_view_layout_style", "2")
+            putSetting("global", "task_stack_view_layout_style", layoutStyle)
         } else {
             deleteSetting("global", "task_stack_view_layout_style")
         }
+    }
+
+    private fun getHyperOSMajorVersion(): Int {
+        val version = readShell("getprop ro.mi.os.version.name")
+            ?.trim()
+            ?.takeIf { it.startsWith("OS", ignoreCase = true) }
+            ?: readShell("getprop ro.mi.os.version.incremental")?.trim()
+        return Regex("(?i)OS(\\d+)").find(version.orEmpty())?.groupValues?.get(1)?.toIntOrNull() ?: 0
     }
 
     // --- Memory & RAM ---
@@ -282,33 +293,43 @@ object HyperOSStateEngine {
     // --- Battery Optimization ---
 
     fun isDozeWhitelistOptimized(): Boolean {
-        val output = readShell("cmd deviceidle whitelist")
-            ?: readShell("dumpsys deviceidle whitelist")
-            ?: return false
-        return DOZE_PACKAGES.none { packageName -> output.contains(packageName) }
+        val packages = readDozeWhitelist() ?: return false
+        return DOZE_PACKAGES.none { packageName -> packageName in packages }
     }
 
     fun setDozeWhitelistOptimized(optimized: Boolean): Boolean {
         val prefix = if (optimized) "-" else "+"
-        return DOZE_PACKAGES.all { packageName ->
+        val commandsSucceeded = DOZE_PACKAGES.all { packageName ->
             runShellWithFallback(
                 primaryCommand = "cmd deviceidle whitelist $prefix$packageName",
                 fallbackCommand = "dumpsys deviceidle whitelist $prefix$packageName"
             )
         }
+        if (!commandsSucceeded) return false
+
+        val packages = readDozeWhitelist()
+        val stateMatches = packages != null && if (optimized) {
+            DOZE_PACKAGES.none { it in packages }
+        } else {
+            DOZE_PACKAGES.all { it in packages }
+        }
+        if (!stateMatches) {
+            HyperOSCommandUtils.recordFailure("Doze whitelist change was not confirmed for all Facebook packages")
+        }
+        return stateMatches
     }
 
     fun isGmsStandbyRestricted(): Boolean {
-        val output = readShell("am get-standby-bucket --user $USER_ID com.google.android.gms")
-            ?: readShell("am get-standby-bucket com.google.android.gms")
-        return output?.contains("40") == true ||
-            output?.contains("rare", ignoreCase = true) == true
+        val whitelistedPackages = readDozeWhitelist() ?: return false
+        return GMS_STANDBY_PACKAGES.all { packageName ->
+            isRareStandbyBucket(readStandbyBucket(packageName)) && packageName !in whitelistedPackages
+        }
     }
 
     fun setGmsStandbyRestricted(restricted: Boolean): Boolean {
         val mode = if (restricted) "40" else "active"
         val whitelistPrefix = if (restricted) "-" else "+"
-        return GMS_STANDBY_PACKAGES.all { packageName ->
+        val commandsSucceeded = GMS_STANDBY_PACKAGES.all { packageName ->
             val whitelistUpdated = runShellWithFallback(
                 primaryCommand = "cmd deviceidle whitelist $whitelistPrefix$packageName",
                 fallbackCommand = "dumpsys deviceidle whitelist $whitelistPrefix$packageName"
@@ -319,6 +340,45 @@ object HyperOSStateEngine {
             )
             whitelistUpdated && bucketUpdated
         }
+        if (!commandsSucceeded) return false
+
+        val whitelistedPackages = readDozeWhitelist()
+        val stateMatches = whitelistedPackages != null && GMS_STANDBY_PACKAGES.all { packageName ->
+            val bucket = readStandbyBucket(packageName)?.trim()
+            val bucketMatches = if (restricted) {
+                isRareStandbyBucket(bucket)
+            } else {
+                bucket.equals("10", ignoreCase = true) || bucket.equals("active", ignoreCase = true)
+            }
+            val whitelistMatches = if (restricted) {
+                packageName !in whitelistedPackages
+            } else {
+                packageName in whitelistedPackages
+            }
+            bucketMatches && whitelistMatches
+        }
+        if (!stateMatches) {
+            HyperOSCommandUtils.recordFailure("GMS standby or Doze whitelist change was not confirmed for all Google packages")
+        }
+        return stateMatches
+    }
+
+    private fun readDozeWhitelist(): Set<String>? {
+        val output = readShell("cmd deviceidle whitelist")
+            ?: readShell("dumpsys deviceidle whitelist")
+            ?: return null
+        return output.split(Regex("[^A-Za-z0-9_.]+"))
+            .filter(String::isNotBlank)
+            .toSet()
+    }
+
+    private fun readStandbyBucket(packageName: String): String? {
+        return readShell("am get-standby-bucket --user $USER_ID $packageName")
+            ?: readShell("am get-standby-bucket $packageName")
+    }
+
+    private fun isRareStandbyBucket(value: String?): Boolean {
+        return value?.trim()?.let { it == "40" || it.equals("rare", ignoreCase = true) } == true
     }
 
     // --- Display Module ---

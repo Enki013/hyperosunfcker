@@ -116,9 +116,11 @@ Sets `system/peak_refresh_rate = 120` and `system/min_refresh_rate = 0`, then en
 > **Thermal throttling note:** If HyperOS still drops the display to 60Hz under heat or thermal pressure, this ADB setting cannot fully override the firmware thermal policy. In that case, the practical fix requires root and the HyperCeiler module: enable **Disable thermal for refresh rate** inside HyperCeiler. Without root/HyperCeiler, the system may continue to force 60Hz when its thermal limiter triggers.
 
 #### Stacked Recent Apps
-Writes `global/task_stack_view_layout_style = 2`. Changes the recent apps view to a stacked card style supported by HyperOS System Launcher and POCO Launcher builds. Turning it off deletes the setting and restores the default style.
+Writes `global/task_stack_view_layout_style = 2`. Changes the recent apps view to a stacked card style supported by some HyperOS System Launcher and POCO Launcher builds. Turning it off deletes the setting.
 
-> **Note:** Works with POCO Launcher `RELEASE-6.01.05.1993` and newer. The POCO Launcher update that ships with HyperOS 3.1 ignores this setting on some devices.
+> **HyperOS 3:** Launcher compatibility varies. Community reports identify `RELEASE-6.01.05.1949-01122103` as a build where stacked recents can be enabled; use the System Launcher or POCO Launcher build intended for your exact device and ROM. Installing or downgrading a system launcher can break the home screen, and later system updates may replace it. Back up first and use a trusted source.
+>
+> **HyperOS 4:** `-1` has been reported to enable stacked recents on some builds, but reports vary by device and launcher. The setting may apply without adding a visible launcher preference. These are community reports, not a Xiaomi compatibility guarantee: [HyperOS 3 launcher discussion](https://www.reddit.com/r/HyperOS/comments/1ql0reh/stack_recents_option_is_gone/), [HyperOS 4 `-1` report](https://www.reddit.com/r/HyperOS/comments/1y3yhyf/news_stacked_recents_command_works_again_in_hos4/).
 
 #### Open Hidden Performance Menu
 Launches the hidden `com.android.settings.fuelgauge.PowerModeSettings` activity using `am start`. This opens the device's built-in performance mode selector (e.g., Power Saving / Balanced / Performance) if the activity exists on your firmware. It is a one-time action with no toggle state.
@@ -146,7 +148,7 @@ HyperOS uses a Computility system (`persist.sys.computility.cpulevel` and `gpule
 ### Memory & Multitasking
 
 #### Restrict PowerKeeper (AppOps)
-Uses `appops set` to deny `WRITE_SETTINGS`, `GET_USAGE_STATS`, and `RUN_IN_BACKGROUND` for `com.miui.powerkeeper`. PowerKeeper is HyperOS's aggressive background-app killer. Restricting it prevents the system from force-stopping background apps, which greatly improves multitasking and app persistence in RAM.
+Uses `appops set` to deny `WRITE_SETTINGS`, `GET_USAGE_STATS`, and `RUN_IN_BACKGROUND` for `com.miui.powerkeeper`. This changes PowerKeeper's app-ops permissions; it does not disable the service or prove that HyperOS will stop managing background apps. The effect varies by firmware and may affect Xiaomi power-management features.
 
 > Turning this off restores all three AppOps permissions to `allow`.
 
@@ -165,14 +167,14 @@ Modifies `device_config activity_manager max_phantom_processes`. Android's phant
 ### Battery & Standby
 
 #### Optimize Doze Whitelist
-Removes `com.facebook.services` and `com.facebook.appmanager` from the Doze exemption list using `cmd deviceidle whitelist -<package>`. Apps on the Doze whitelist can wake up freely even when the screen is off, causing severe idle battery drain. Removing Facebook services from this list can significantly reduce overnight discharge.
+Removes `com.facebook.services` and `com.facebook.appmanager` from the persistent Doze allowlist using `cmd deviceidle whitelist -<package>`. This only changes those two package exemptions, if present. It does not put apps into a more aggressive standby bucket and cannot guarantee lower battery use. Android documents that Doze allowlist exemptions bypass App Standby bucket restrictions; actual Doze behavior and battery impact depend on the ROM and device state ([Android App Standby Buckets](https://developer.android.com/topic/performance/appstandby), [AOSP power management](https://source.android.com/docs/core/power/app_mgmt)). The app reads the allowlist again after the command and reports failure if the requested state is not visible.
 
-> Turning this off re-adds the packages to the Doze whitelist.
+> Turning this off attempts to restore both packages to the allowlist and verifies the resulting list.
 
 #### Restrict GMS Standby
-Sets `com.google.android.gms` and `com.google.android.gsf` to standby bucket `40` (rare) via `am set-standby-bucket` and removes them from the Doze whitelist. Google Play Services is a common source of persistent wakelocks that drain battery in the background. Restricting its standby bucket reduces how often it can run background jobs.
+Sets both `com.google.android.gms` and `com.google.android.gsf` to standby bucket `40` (`rare`) and removes them from the persistent Doze allowlist. Android defines `rare` as an infrequently used bucket with deferred background work; a Doze allowlist exemption bypasses App Standby bucket restrictions. The app verifies the bucket and allowlist state for both packages after changing them ([Android power management commands](https://developer.android.com/about/versions/pie/power)). This confirms the requested policy state, not reduced wakelocks, notifications, or battery drain. Google Play services support many device functions, so restricting it can delay notifications or background work; test your own device and restore the setting if needed.
 
-> Turning this off sets both packages back to the `active` bucket and re-adds them to the Doze whitelist.
+> Turning this off attempts to set both packages to `active` and re-add them to the allowlist, then verifies both states.
 
 #### VoLTE Carrier Check Code *(informational)*
 Displays a reminder to dial `*#*#86583#*#*` in the Phone app to toggle carrier-enforced VoLTE checks. This is a UI-only hint — the app does not execute a command for this option.
