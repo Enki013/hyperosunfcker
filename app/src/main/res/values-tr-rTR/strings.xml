@@ -124,7 +124,7 @@ App recommendations use data from %s.</string>
     <string name="hyperos_force_120hz">Her Yerde 120Hz Zorla</string>
     <string name="hyperos_force_120hz_description">Sistem ayarları üzerinden 120Hz yenileme hızı ister. Uygulamalar, ekran modları, yazılım ve ısı sınırları bu isteği yok sayabilir veya düşürebilir.</string>
     <string name="hyperos_stacked_recent_apps">Yığın Son Uygulamalar</string>
-    <string name="hyperos_stacked_recent_apps_description">task_stack_view_layout_style değerini yazar (HyperOS 3 ve öncesinde 2, HyperOS 4'te -1). Başlatıcı desteği cihaza ve sürüme göre değişir; değerin yazılması görünümün açılacağını garanti etmez.</string>
+    <string name="hyperos_stacked_recent_apps_description">task_stack_view_layout_style değerini yazar (HyperOS 3 ve öncesinde 2, HyperOS 4\'te -1). Başlatıcı desteği cihaza ve sürüme göre değişir; değerin yazılması görünümün açılacağını garanti etmez.</string>
     <string name="hyperos_open_hidden_performance_menu">Gizli Performans Menüsünü Aç</string>
     <string name="hyperos_open_hidden_performance_menu_description">Cihazda etkinlik varsa com.android.settings.fuelgauge.PowerModeSettings ekranını başlatır.</string>
     <string name="hyperos_performance_levels">Performans Seviyeleri</string>
@@ -141,7 +141,7 @@ App recommendations use data from %s.</string>
     <string name="hyperos_optimize_doze_whitelist">Doze Beyaz Listesini Optimize Et</string>
     <string name="hyperos_optimize_doze_whitelist_description">İki Facebook paketini Doze izin listesinden çıkarır. Muafiyet durumunu değiştirir, ancak pil kullanımını azaltacağını garanti etmez.</string>
     <string name="hyperos_restrict_gms_standby">GMS Beklemeyi Kısıtla</string>
-    <string name="hyperos_restrict_gms_standby_description">Google Play Hizmetleri ve Google Hizmetler Çerçevesi'ni nadir kovasına alıp Doze muafiyetlerini kaldırır. Bildirimleri veya arka plan işlerini geciktirebilir; pil etkisi değişir.</string>
+    <string name="hyperos_restrict_gms_standby_description">Google Play Hizmetleri ve Google Hizmetler Çerçevesi\'ni nadir kovasına alıp Doze muafiyetlerini kaldırır. Bildirimleri veya arka plan işlerini geciktirebilir; pil etkisi değişir.</string>
     <string name="hyperos_volte_carrier_check_code">VoLTE Operatör Kontrol Kodu</string>
     <string name="hyperos_volte_carrier_check_code_description">Notlardan alınan yalnızca arayüz yardımcısı: operatör VoLTE kontrollerini değiştirmek için Telefon uygulamasında *#*#86583#*#* tuşlayın.</string>
     <string name="hyperos_telemetry">Telemetri</string>
